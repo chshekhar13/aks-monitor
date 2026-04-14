@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AKS Monitor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+:root {
+  --bg:      #07090d;
+  --s1:      #0c1018;
+  --s2:      #111720;
+  --s3:      #161e2b;
+  --border:  #1a2233;
+  --border2: #223044;
+  --text:    #c8d4e0;
+  --muted:   #4a607a;
+  --muted2:  #354d66;
+  --accent:  #00e5b0;
+  --blue:    #4d9eff;
+  --yellow:  #f0b429;
+  --red:     #ff5454;
+  --green:   #2ecc71;
+  --orange:  #ff8c42;
+  --mono:    'IBM Plex Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12px;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── TOPBAR ── */
+#topbar {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.18em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.logo-diamond {
+  width: 8px; height: 8px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  animation: spin 5s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin { to { transform: rotate(405deg); } }
+
+.activity-pill {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 2px 10px;
+  border: 1px solid var(--border2);
+  border-radius: 2px;
+  color: var(--yellow);
+  background: rgba(240,180,41,0.05);
+}
+
+.live-wrap { display: flex; align-items: center; gap: 5px; }
+.live-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  animation: livepulse 2s ease infinite;
+}
+@keyframes livepulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.live-lbl { font-family: var(--mono); font-size: 9px; color: var(--green); letter-spacing: 0.12em; }
+
+/* Ingress health */
+.ingress-health {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+}
+.ih-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.ih-dot.green { background: var(--green); box-shadow: 0 0 4px var(--green); }
+.ih-dot.yellow { background: var(--yellow); }
+.ih-dot.red { background: var(--red); animation: livepulse 1s ease infinite; }
+
+.stream-summary {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+.sep { flex: 1; }
+
+.hdr-stats { display: flex; gap: 16px; }
+.hdr-stat { display: flex; flex-direction: column; align-items: flex-end; }
+.hdr-val { font-family: var(--mono); font-size: 14px; font-weight: 500; }
+.hdr-lbl { font-family: var(--mono); font-size: 7px; color: var(--muted); letter-spacing: 0.1em; }
+
+#timer { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+#timer span { color: var(--text); }
+
+.btn {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 4px 10px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 2px;
+  letter-spacing: 0.06em;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.red:hover { border-color: var(--red); color: var(--red); }
+.btn.active { background: rgba(0,229,176,0.08); border-color: var(--accent); color: var(--accent); }
+.btn.capturing { background: rgba(255,84,84,0.08); border-color: var(--red); color: var(--red); }
+
+/* ── PATTERN BAR ── */
+#pattern-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 40px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  gap: 6px;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+#pattern-bar::-webkit-scrollbar { height: 0; }
+
+.pbar-lbl { font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: 0.14em; flex-shrink: 0; }
+
+.pat-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--s3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.pat-card:hover { border-color: var(--border2); }
+.pat-card.active { border-color: var(--accent); background: rgba(0,229,176,0.05); }
+.pat-card.critical.hits { border-color: var(--red); background: rgba(255,84,84,0.06); }
+.pat-card.warning.hits  { border-color: var(--yellow); background: rgba(240,180,41,0.06); }
+
+.pat-sev { width: 3px; height: 18px; border-radius: 1px; background: var(--border2); flex-shrink: 0; }
+.pat-card.critical .pat-sev { background: var(--red); }
+.pat-card.warning  .pat-sev { background: var(--yellow); }
+
+.pat-n    { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.pat-cnt  { font-family: var(--mono); font-size: 14px; font-weight: 500; color: var(--muted2); }
+.pat-card.hits .pat-cnt { color: var(--text); }
+.pat-card.critical.hits .pat-cnt { color: var(--red); }
+.pat-card.warning.hits  .pat-cnt  { color: var(--yellow); }
+.pat-sub  { font-family: var(--mono); font-size: 7px; color: var(--muted2); }
+
+/* ── TABS ── */
+#main-tabs {
+  display: flex;
+  background: var(--s1);
+  border-bottom: 1px solid var(--border);
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.mtab {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 8px 14px;
+  cursor: pointer;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+.mtab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.mtab:hover:not(.active) { color: var(--text); }
+
+/* ── TAB CONTENTS ── */
+.tab-page { display: none; flex: 1; overflow: hidden; min-height: 0; }
+.tab-page.active { display: flex; flex-direction: column; }
+
+/* ── LAYOUT HELPERS ── */
+.split-3 {
+  display: grid;
+  grid-template-columns: 240px 1fr 280px;
+  gap: 1px;
+  background: var(--border);
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.split-2 {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 1px;
+  background: var(--border);
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.panel {
+  background: var(--s1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ph {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 32px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ph-title { font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+
+.chip {
+  font-family: var(--mono);
+  font-size: 8px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--border);
+  color: var(--muted);
+}
+.chip.ok   { background: rgba(46,204,113,0.1); color: var(--green); }
+.chip.warn { background: rgba(240,180,41,0.1); color: var(--yellow); }
+.chip.err  { background: rgba(255,84,84,0.1);  color: var(--red); }
+.chip.blue { background: rgba(77,158,255,0.1); color: var(--blue); }
+
+.pb { flex: 1; overflow-y: auto; padding: 8px; }
+.pb::-webkit-scrollbar { width: 3px; }
+.pb::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* ── NODES ── */
+.node-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px;
+  margin-bottom: 6px;
+}
+.node-name { font-family: var(--mono); font-size: 9px; color: var(--blue); margin-bottom: 3px; display: flex; justify-content: space-between; }
+.node-zone { font-family: var(--mono); font-size: 7px; color: var(--muted); margin-bottom: 8px; }
+
+.mrow { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.mlbl { font-family: var(--mono); font-size: 8px; color: var(--muted); width: 24px; }
+.mbar { flex: 1; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.mfill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+.mfill.cpu { background: var(--accent); }
+.mfill.mem { background: var(--blue); }
+.mfill.hi  { background: var(--yellow); }
+.mfill.crit { background: var(--red); }
+.mval { font-family: var(--mono); font-size: 8px; color: var(--text); width: 44px; text-align: right; }
+
+.pod-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.pchip {
+  font-family: var(--mono);
+  font-size: 7px;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: rgba(77,158,255,0.06);
+  border: 1px solid rgba(77,158,255,0.15);
+  color: var(--blue);
+  cursor: pointer;
+  transition: all 0.1s;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pchip:hover { background: rgba(77,158,255,0.15); }
+.pchip.live { border-color: rgba(0,229,176,0.3); color: var(--accent); }
+.pchip.watching { border-color: rgba(77,158,255,0.4); color: var(--blue); }
+.pchip.capturing { border-color: rgba(255,84,84,0.3); color: var(--red); }
+.pchip.warn { border-color: rgba(240,180,41,0.3); color: var(--yellow); }
+.pchip.err  { border-color: rgba(255,84,84,0.3); color: var(--red); animation: blink 1.5s step-end infinite; }
+@keyframes blink { 50% { opacity: 0.4; } }
+
+/* ── EVENTS ── */
+.ev-section-title {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--border);
+  text-transform: uppercase;
+}
+
+.event-item { padding: 6px 10px; border-bottom: 1px solid rgba(26,34,51,0.6); cursor: default; }
+.event-item:hover { background: rgba(255,255,255,0.015); }
+.etop { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
+.etype { font-family: var(--mono); font-size: 7px; padding: 1px 5px; border-radius: 2px; text-transform: uppercase; letter-spacing: 0.08em; flex-shrink: 0; }
+.etype.Warning { background: rgba(240,180,41,0.1); color: var(--yellow); }
+.etype.Normal  { background: rgba(46,204,113,0.1); color: var(--green); }
+.ereason { font-family: var(--mono); font-size: 9px; color: var(--blue); }
+.etime   { font-family: var(--mono); font-size: 7px; color: var(--muted); margin-left: auto; flex-shrink: 0; }
+.emsg    { font-size: 10px; color: var(--muted); line-height: 1.4; }
+.eobj    { font-family: var(--mono); font-size: 7px; color: var(--border2); margin-top: 1px; }
+.ecnt    { font-family: var(--mono); font-size: 7px; color: var(--muted2); margin-left: 4px; }
+
+.tier-critical .ereason { color: var(--red); }
+.tier-critical .emsg    { color: #cc8888; }
+
+/* ── PODS TABLE ── */
+.frow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.finput {
+  font-family: var(--mono);
+  font-size: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 3px 7px;
+  border-radius: 2px;
+  outline: none;
+}
+.finput:focus { border-color: var(--accent); }
+select.finput { cursor: pointer; }
+
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable th {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 5px 8px;
+  text-align: left;
+  position: sticky;
+  top: 0;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+.ptable td {
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(26,34,51,0.5);
+  font-family: var(--mono);
+  font-size: 9px;
+  vertical-align: middle;
+}
+.ptable tr:hover td { background: rgba(255,255,255,0.015); }
+
+.sdot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.sdot.Running    { background: var(--green); }
+.sdot.Pending    { background: var(--yellow); }
+.sdot.Failed     { background: var(--red); animation: blink 1s step-end infinite; }
+.sdot.Terminating { background: var(--muted); }
+
+.mode-badge {
+  font-family: var(--mono);
+  font-size: 7px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.mode-badge.live     { border-color: rgba(0,229,176,0.3); color: var(--accent); }
+.mode-badge.watching { border-color: rgba(77,158,255,0.3); color: var(--blue); }
+.mode-badge.polling  { border-color: var(--border); color: var(--muted); }
+
+/* ── DEPLOYMENTS ── */
+.deploy-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.deploy-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.deploy-name { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.deploy-ns   { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.deploy-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; margin-bottom: 8px; }
+.dc { background: var(--s3); border-radius: 2px; padding: 5px 7px; }
+.dc-lbl { font-family: var(--mono); font-size: 7px; color: var(--muted); margin-bottom: 2px; letter-spacing: 0.08em; }
+.dc-val { font-family: var(--mono); font-size: 13px; }
+.deploy-img { font-family: var(--mono); font-size: 8px; color: var(--muted); margin-bottom: 6px; }
+.deploy-img span { color: var(--blue); }
+.deploy-bar { height: 2px; background: var(--border); border-radius: 1px; overflow: hidden; margin-bottom: 8px; }
+.deploy-fill { height: 100%; transition: width 0.8s; }
+.deploy-actions { display: flex; gap: 5px; align-items: center; }
+.capture-timer { font-family: var(--mono); font-size: 8px; color: var(--yellow); }
+
+/* ── HPA ── */
+.hpa-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px;
+  margin-bottom: 5px;
+}
+.hpa-name { font-family: var(--mono); font-size: 9px; color: var(--blue); margin-bottom: 6px; display: flex; justify-content: space-between; }
+.hpa-metric { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.hpa-lbl { font-family: var(--mono); font-size: 8px; color: var(--muted); width: 60px; }
+.hpa-val { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.hpa-target { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+
+/* ── CAPACITY ── */
+.cap-card {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.cap-node-name { font-family: var(--mono); font-size: 10px; color: var(--blue); margin-bottom: 2px; }
+.cap-zone { font-family: var(--mono); font-size: 8px; color: var(--muted); margin-bottom: 10px; }
+.cap-est { font-family: var(--mono); font-size: 9px; margin-top: 8px; }
+.cap-taint { font-family: var(--mono); font-size: 8px; color: var(--yellow); margin-top: 4px; }
+.cap-pods-row { display: flex; gap: 10px; margin-top: 6px; }
+.cap-pods-item { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.cap-pods-item span { color: var(--text); }
+
+/* Zone map */
+.zone-map { padding: 8px; }
+.zone-row {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.zone-name { font-family: var(--mono); font-size: 9px; color: var(--blue); width: 80px; flex-shrink: 0; }
+.zone-nodes { font-family: var(--mono); font-size: 8px; color: var(--muted); flex: 1; }
+.zone-pods { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.zone-row.imbalanced { border-color: rgba(240,180,41,0.3); }
+.zone-row.all-failing { border-color: rgba(255,84,84,0.5); background: rgba(255,84,84,0.04); }
+
+/* ── TRAFFIC / TIMELINE ── */
+.timeline-wrap {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.timeline-title { font-family: var(--mono); font-size: 9px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+.timeline-canvas-wrap { height: 80px; position: relative; }
+canvas.timeline-chart { width: 100%; height: 100%; }
+
+.ingress-stat-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.istat { background: var(--s2); border: 1px solid var(--border); border-radius: 3px; padding: 8px 10px; }
+.istat-val { font-family: var(--mono); font-size: 18px; font-weight: 300; }
+.istat-lbl { font-family: var(--mono); font-size: 8px; color: var(--muted); margin-top: 2px; }
+.istat-val.red    { color: var(--red); }
+.istat-val.yellow { color: var(--yellow); }
+.istat-val.green  { color: var(--green); }
+
+.gap-banner {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(255,84,84,0.08);
+  border: 1px solid rgba(255,84,84,0.3);
+  border-radius: 3px;
+  margin-bottom: 8px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--red);
+  animation: blink 2s step-end infinite;
+}
+.gap-banner.show { display: flex; }
+
+/* ── CAPTURE TAB ── */
+.capture-section { margin-bottom: 12px; }
+.cap-section-title { font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: 0.12em; padding: 6px 0 4px; border-bottom: 1px solid var(--border); margin-bottom: 6px; text-transform: uppercase; }
+.cap-file-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(26,34,51,0.4); }
+.cap-file-name { font-family: var(--mono); font-size: 9px; color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-file-size { font-family: var(--mono); font-size: 8px; color: var(--muted); flex-shrink: 0; }
+.disk-bar-wrap { margin-bottom: 10px; }
+.disk-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 4px; }
+.disk-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 1s; }
+.disk-fill.warn { background: var(--yellow); }
+.disk-fill.crit { background: var(--red); }
+
+/* ── LOG PANEL ── */
+#log-strip {
+  height: 180px;
+  background: var(--s1);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.log-ph {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 30px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.paused-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  background: rgba(240,180,41,0.06);
+  border-bottom: 1px solid rgba(240,180,41,0.15);
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--yellow);
+  flex-shrink: 0;
+}
+.paused-bar.show { display: flex; }
+
+#log-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+#log-container::-webkit-scrollbar { width: 3px; }
+#log-container::-webkit-scrollbar-thumb { background: var(--border2); }
+
+.ll {
+  padding: 1px 12px;
+  line-height: 1.7;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 2px solid transparent;
+}
+.ll.err  { color: #ff7070; border-left-color: var(--red); }
+.ll.warn { color: var(--yellow); border-left-color: rgba(240,180,41,0.5); }
+.ll.info { color: var(--text); }
+.ll.hit  { border-left-color: var(--accent); background: rgba(0,229,176,0.04); color: var(--accent); }
+.ll.new  { animation: lfade 0.5s ease-out; }
+@keyframes lfade { from { background: rgba(0,229,176,0.12); } to {} }
+
+/* ── PATTERN VIEWER ── */
+#pv-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(7,9,13,0.94);
+  z-index: 200;
+  flex-direction: column;
+  backdrop-filter: blur(3px);
+}
+#pv-overlay.open { display: flex; }
+
+.pv-hdr {
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  height: 48px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  flex-shrink: 0;
+}
+.pv-name { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.pv-cnt  { font-family: var(--mono); font-size: 24px; font-weight: 300; }
+.pv-cnt.crit { color: var(--red); }
+.pv-cnt.warn { color: var(--yellow); }
+
+.pv-nav { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.pv-pos { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+
+.pv-body { flex: 1; overflow-y: auto; padding: 10px 16px; }
+.pv-body::-webkit-scrollbar { width: 4px; }
+.pv-body::-webkit-scrollbar-thumb { background: var(--border2); }
+
+.pv-line {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--border2);
+  margin-bottom: 4px;
+  background: var(--s2);
+  border-radius: 0 2px 2px 0;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+.pv-line:hover  { border-left-color: var(--accent); }
+.pv-line.active { border-left-color: var(--accent); background: rgba(0,229,176,0.06); }
+.pv-meta { font-size: 8px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 10px; }
+.pv-meta span { color: var(--blue); }
+.pv-text { color: var(--text); word-break: break-all; }
+.pv-text em { background: rgba(255,84,84,0.2); color: var(--red); font-style: normal; padding: 0 2px; border-radius: 1px; }
+
+/* ── PREVIOUS LOGS VIEWER ── */
+#prev-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(7,9,13,0.94);
+  z-index: 200;
+  flex-direction: column;
+  backdrop-filter: blur(3px);
+}
+#prev-overlay.open { display: flex; }
+
+.prev-hdr {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  height: 44px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+  flex-shrink: 0;
+}
+.prev-title { font-family: var(--mono); font-size: 10px; color: var(--text); }
+
+#prev-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+#prev-content::-webkit-scrollbar { width: 4px; }
+#prev-content::-webkit-scrollbar-thumb { background: var(--border2); }
+
+/* ── ALERTS TOAST ── */
+#alerts-wrap {
+  position: fixed;
+  bottom: 195px;
+  right: 14px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 320px;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--s2);
+  border: 1px solid var(--border2);
+  border-radius: 3px;
+  animation: tslide 0.3s ease-out;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+}
+.toast.crit { border-color: rgba(255,84,84,0.5); }
+.toast.warn { border-color: rgba(240,180,41,0.4); }
+.toast.info { border-color: rgba(77,158,255,0.3); }
+.toast.ok   { border-color: rgba(46,204,113,0.3); }
+@keyframes tslide { from { transform: translateX(16px); opacity: 0; } }
+
+.t-icon { font-size: 13px; flex-shrink: 0; margin-top: 1px; }
+.t-body { flex: 1; }
+.t-type { font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 2px; }
+.t-msg  { font-size: 10px; color: var(--text); line-height: 1.4; }
+.t-close { cursor: pointer; color: var(--muted); font-size: 13px; flex-shrink: 0; line-height: 1; }
+.t-close:hover { color: var(--text); }
+
+/* Timeline window selector */
+.tw-sel { font-family: var(--mono); font-size: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 2px 6px; border-radius: 2px; cursor: pointer; outline: none; }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div class="logo"><div class="logo-diamond"></div>AKS Monitor</div>
+  <div class="activity-pill" id="activity-lbl">LOADING...</div>
+  <div class="live-wrap">
+    <div class="live-dot" id="live-dot"></div>
+    <span class="live-lbl" id="live-lbl">CONNECTING</span>
+  </div>
+  <div class="ingress-health" id="ingress-health">
+    <div class="ih-dot" id="ih-dot"></div>
+    <span id="ih-lbl">INGRESS —</span>
+  </div>
+  <div class="stream-summary" id="stream-summary">— streaming  — polling</div>
+  <div class="sep"></div>
+  <div class="hdr-stats">
+    <div class="hdr-stat"><div class="hdr-val" id="h-nodes">—</div><div class="hdr-lbl">NODES</div></div>
+    <div class="hdr-stat"><div class="hdr-val" id="h-pods">—</div><div class="hdr-lbl">PODS</div></div>
+    <div class="hdr-stat"><div class="hdr-val" style="color:var(--green)" id="h-run">—</div><div class="hdr-lbl">RUNNING</div></div>
+    <div class="hdr-stat"><div class="hdr-val" style="color:var(--red)" id="h-bad">—</div><div class="hdr-lbl">ISSUES</div></div>
+  </div>
+  <div id="timer">elapsed <span id="elapsed">00:00:00</span></div>
+  <button class="btn" onclick="exportSnapshot()">EXPORT</button>
+  <button class="btn red" onclick="stopSession()">STOP</button>
+</div>
+
+<!-- PATTERN BAR -->
+<div id="pattern-bar">
+  <span class="pbar-lbl">PATTERNS</span>
+  <div id="pat-cards" style="display:flex;gap:5px;"></div>
+</div>
+
+<!-- MAIN TABS -->
+<div id="main-tabs">
+  <div class="mtab active" onclick="switchMainTab('overview',this)">Overview</div>
+  <div class="mtab" onclick="switchMainTab('workloads',this)">Workloads</div>
+  <div class="mtab" onclick="switchMainTab('capacity',this)">Capacity</div>
+  <div class="mtab" onclick="switchMainTab('traffic',this)">Traffic</div>
+  <div class="mtab" onclick="switchMainTab('capture',this)">Capture</div>
+</div>
+
+<!-- ════ OVERVIEW TAB ════ -->
+<div class="tab-page active" id="tp-overview">
+  <div class="split-3" style="flex:1;overflow:hidden;">
+
+    <!-- Nodes -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">Nodes</div><div class="chip ok" id="nodes-chip">—</div></div>
+      <div class="pb" id="nodes-panel"></div>
+    </div>
+
+    <!-- Events -->
+    <div class="panel">
+      <div class="ph">
+        <div class="ph-title">Events</div>
+        <div class="chip warn" id="events-chip">0 warn</div>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+          <label style="font-family:var(--mono);font-size:8px;color:var(--muted);display:flex;align-items:center;gap:3px;cursor:pointer;">
+            <input type="checkbox" id="warn-only" onchange="renderEvents()" style="accent-color:var(--yellow)"> warn only
+          </label>
+        </div>
+      </div>
+      <div class="pb" id="events-panel">
+        <div id="critical-events"></div>
+        <div id="important-events"></div>
+        <div id="noise-section" style="display:none;">
+          <div class="ev-section-title">ALL EVENTS BY NAMESPACE</div>
+          <div id="noise-events-list"></div>
+        </div>
+        <div style="padding:6px 10px;border-top:1px solid var(--border);margin-top:4px;">
+          <button class="btn" id="show-all-btn" onclick="toggleNoiseEvents()" style="width:100%;text-align:center;">SHOW ALL EVENTS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">Active Alerts</div><div class="chip err" id="alerts-chip">0</div></div>
+      <div class="pb" id="alerts-panel"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════ WORKLOADS TAB ════ -->
+<div class="tab-page" id="tp-workloads">
+  <div class="split-3" style="flex:1;overflow:hidden;">
+
+    <!-- Deployments -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">Deployments</div><div class="chip" id="deploy-chip">—</div></div>
+      <div class="pb" id="deploys-panel"></div>
+    </div>
+
+    <!-- Pods table -->
+    <div class="panel">
+      <div class="frow">
+        <input class="finput" placeholder="filter pods..." id="pod-filter" oninput="renderPods()" style="width:140px">
+        <select class="finput" id="status-filter" onchange="renderPods()">
+          <option value="">all status</option>
+          <option>Running</option><option>Pending</option><option>Failed</option>
+        </select>
+        <select class="finput" id="ns-filter" onchange="renderPods()">
+          <option value="">all namespaces</option>
+        </select>
+      </div>
+      <div style="flex:1;overflow-y:auto;">
+        <table class="ptable">
+          <thead><tr>
+            <th>POD</th><th>NS</th><th>NODE</th><th>STATUS</th>
+            <th>CPU</th><th>MEM</th><th>RESTARTS</th><th>MODE</th><th>AGE</th><th></th><th></th>
+          </tr></thead>
+          <tbody id="pods-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- HPA -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">HPA</div><div class="chip" id="hpa-chip">—</div></div>
+      <div class="pb" id="hpa-panel"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════ CAPACITY TAB ════ -->
+<div class="tab-page" id="tp-capacity">
+  <div class="split-2" style="flex:1;overflow:hidden;">
+
+    <!-- Node capacity cards -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">Node Capacity</div><div class="chip" id="cap-chip">—</div></div>
+      <div class="pb" id="capacity-panel"></div>
+    </div>
+
+    <!-- Zone distribution -->
+    <div class="panel">
+      <div class="ph"><div class="ph-title">Zone Distribution</div></div>
+      <div class="pb" id="zones-panel"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════ TRAFFIC TAB ════ -->
+<div class="tab-page" id="tp-traffic">
+  <div style="flex:1;overflow-y:auto;padding:10px;">
+
+    <!-- Gap banner -->
+    <div class="gap-banner" id="gap-banner">
+      ⚠ INGRESS LOG GAP DETECTED — No logs received for <span id="gap-secs">—</span>s — possible traffic drop or nginx issue
+    </div>
+
+    <!-- Ingress stats -->
+    <div class="ingress-stat-row">
+      <div class="istat">
+        <div class="istat-val" id="t-5xx">0</div>
+        <div class="istat-lbl">5XX LAST 60S</div>
+      </div>
+      <div class="istat">
+        <div class="istat-val" id="t-refused">0</div>
+        <div class="istat-lbl">UPSTREAM REFUSED 60S</div>
+      </div>
+      <div class="istat">
+        <div class="istat-val green" id="t-ingress-status">—</div>
+        <div class="istat-lbl">INGRESS STATUS</div>
+      </div>
+    </div>
+
+    <!-- Pattern timeline -->
+    <div id="timelines-wrap"></div>
+
+  </div>
+</div>
+
+<!-- ════ CAPTURE TAB ════ -->
+<div class="tab-page" id="tp-capture">
+  <div style="flex:1;overflow-y:auto;padding:12px;">
+
+    <!-- Disk usage -->
+    <div class="disk-bar-wrap">
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted);">
+        <span>DISK USAGE</span>
+        <span id="disk-used">— MB / — MB</span>
+      </div>
+      <div class="disk-bar"><div class="disk-fill" id="disk-fill" style="width:0%"></div></div>
+    </div>
+
+    <div class="capture-section">
+      <div class="cap-section-title">Active Captures</div>
+      <div id="active-captures-list"></div>
+    </div>
+
+    <div class="capture-section">
+      <div class="cap-section-title">Previous Container Logs</div>
+      <div id="previous-files-list"></div>
+    </div>
+
+    <div class="capture-section">
+      <div class="cap-section-title">Deployment Captures</div>
+      <div id="deploy-captures-list"></div>
+    </div>
+
+    <div class="capture-section">
+      <div class="cap-section-title">Manual Pod Captures</div>
+      <div id="manual-captures-list"></div>
+    </div>
+
+    <div class="capture-section">
+      <div class="cap-section-title">Pattern Matched Logs</div>
+      <div id="matched-files-list"></div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn" onclick="generateSummary()">GENERATE SUMMARY</button>
+      <button class="btn" onclick="exportSnapshot()">EXPORT SNAPSHOT</button>
+      <button class="btn red" onclick="stopSession()">STOP SESSION</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- LOG STRIP — always visible -->
+<div id="log-strip">
+  <div class="log-ph">
+    <div class="ph-title">Logs</div>
+    <div class="chip" id="log-pod-chip">all pods</div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+      <input class="finput" placeholder="grep..." id="log-grep" oninput="applyLogGrep()" style="width:130px">
+      <button class="btn" id="pause-btn" onclick="toggleLogPause()">PAUSE</button>
+      <button class="btn" onclick="clearLogs()">CLR</button>
+      <label style="font-family:var(--mono);font-size:8px;color:var(--muted);display:flex;align-items:center;gap:3px;cursor:pointer;">
+        <input type="checkbox" id="log-tail" checked style="accent-color:var(--accent)"> tail
+      </label>
+    </div>
+  </div>
+  <div class="paused-bar" id="paused-bar">
+    ⏸ PAUSED — <span id="buf-cnt">0</span> lines buffered — click PLAY to resume
+  </div>
+  <div id="log-container"></div>
+</div>
+
+<!-- OVERLAYS -->
+<div id="pv-overlay">
+  <div class="pv-hdr">
+    <div>
+      <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:0.12em;margin-bottom:2px;">PATTERN</div>
+      <div class="pv-name" id="pv-name">—</div>
+    </div>
+    <div class="pv-cnt" id="pv-cnt">0</div>
+    <div class="pv-nav">
+      <button class="btn" onclick="pvNav(-1)">↑ PREV</button>
+      <span class="pv-pos" id="pv-pos">0 / 0</span>
+      <button class="btn" onclick="pvNav(1)">↓ NEXT</button>
+      <button class="btn" id="pv-pause-btn" onclick="togglePvPause()">PLAY</button>
+      <button class="btn red" onclick="closePv()">✕ CLOSE</button>
+    </div>
+  </div>
+  <div class="pv-body" id="pv-body"></div>
+</div>
+
+<div id="prev-overlay">
+  <div class="prev-hdr">
+    <div class="prev-title" id="prev-title">Previous Container Logs</div>
+    <div style="margin-left:auto;display:flex;gap:6px;">
+      <input class="finput" placeholder="grep..." id="prev-grep" oninput="filterPrevContent()" style="width:140px">
+      <button class="btn red" onclick="closePrev()">✕ CLOSE</button>
+    </div>
+  </div>
+  <div id="prev-content"></div>
+</div>
+
+<div id="alerts-wrap"></div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════════════
+const S = {
+  nodes:[], pods:[], deployments:[], hpas:[],
+  events:[], noiseEvents:[],
+  patterns:[], patternData:{},
+  capacity:[], deployCaps:{},
+  podMetrics:{}, nodeMetrics:{},
+  ingressHealth:{status:'unknown',gap_detected:false,rate_5xx_60s:0,upstream_refused_60s:0},
+  startTime: null, session:'', activity:'', namespaces:[],
+  sessionMb: 0,
+};
+
+// Log
+const LOG_MAX = 2000;
+let logLines=[], logBuffer=[], logPaused=false;
+let activePod=null, logGrep='';
+
+// Pattern viewer
+let pvPattern=null, pvLines=[], pvIdx=0, pvPaused=true;
+
+// Timeline window (minutes)
+let timelineWindow = 30;
+
+// ════════════════════════════════════════════════════════════════
+// WEBSOCKET
+// ════════════════════════════════════════════════════════════════
+let ws;
+const BASE = '/aks/monitor';
+
+async function api(action, params={}) {
+  return fetch(`${BASE}/api`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action, ...params})
+  });
+}
+
+async function apiGet(action, params={}) {
+  const qs = new URLSearchParams({action, ...params}).toString();
+  return fetch(`${BASE}/api?${qs}`);
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen  = () => setLive(true);
+  ws.onclose = () => { setLive(false); setTimeout(connect, 3000); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = ({data}) => handleMsg(JSON.parse(data));
+}
+
+function setLive(v) {
+  document.getElementById('live-dot').style.background = v ? 'var(--green)' : 'var(--red)';
+  document.getElementById('live-lbl').textContent = v ? 'LIVE' : 'RECONNECTING';
+  document.getElementById('live-lbl').style.color  = v ? 'var(--green)' : 'var(--red)';
+}
+
+function handleMsg(msg) {
+  switch(msg.type) {
+    case 'init':         applyInit(msg);          break;
+    case 'state_update': applyStateUpdate(msg);   break;
+    case 'event':        applyEvent(msg.data);    break;
+    case 'log_line':     handleLogLine(msg);       break;
+    case 'pattern_hit':  handlePatternHit(msg.data); break;
+    case 'alert':        handleAlert(msg.data);   break;
+    case 'pod_mode_change': handleModeChange(msg); break;
+  }
+}
+
+function applyInit(msg) {
+  const st       = msg.state || {};
+  S.nodes        = st.nodes || [];
+  S.pods         = st.pods  || [];
+  S.deployments  = st.deployments || [];
+  S.hpas         = st.hpas || [];
+  S.events       = st.events || [];
+  S.noiseEvents  = st.noise_events || [];
+  S.patterns     = msg.patterns || [];
+  S.capacity     = msg.capacity || [];
+  S.deployCaps   = msg.deploy_capture || {};
+  S.podMetrics   = st.pod_metrics || {};
+  S.nodeMetrics  = st.node_metrics || {};
+  S.ingressHealth= st.ingress_health || S.ingressHealth;
+  S.namespaces   = st.namespaces || [];
+  S.activity     = st.activity || '';
+  S.session      = st.session || '';
+  S.startTime    = st.start_time ? new Date(st.start_time) : new Date();
+  S.sessionMb    = msg.session_mb || 0;
+
+  document.getElementById('activity-lbl').textContent = S.activity || 'UNNAMED ACTIVITY';
+  document.title = `AKS Monitor — ${S.activity || S.session}`;
+
+  // Namespace filter
+  const nsf = document.getElementById('ns-filter');
+  S.namespaces.forEach(n => {
+    const o = document.createElement('option');
+    o.value = n; o.textContent = n; nsf.appendChild(o);
+  });
+
+  S.patterns.forEach(p => { S.patternData[p.name] = []; });
+
+  renderAll();
+}
+
+function applyStateUpdate(msg) {
+  S.nodes        = msg.nodes || S.nodes;
+  S.pods         = msg.pods  || S.pods;
+  S.deployments  = msg.deployments || S.deployments;
+  S.hpas         = msg.hpas || S.hpas;
+  S.podMetrics   = msg.pod_metrics || S.podMetrics;
+  S.nodeMetrics  = msg.node_metrics || S.nodeMetrics;
+  S.ingressHealth= msg.ingress_health || S.ingressHealth;
+  S.deployCaps   = msg.deploy_capture || S.deployCaps;
+  renderAll();
+}
+
+function renderAll() {
+  updateHeader();
+  renderPatCards();
+  renderNodes();
+  renderPods();
+  renderDeploys();
+  renderHpa();
+  renderCapacity();
+  renderZones();
+  renderIngressHealth();
+  renderTimelines();
+  renderAlertsPanel();
+  renderStreamSummary();
+  updateDiskBar();
+}
+
+// ════════════════════════════════════════════════════════════════
+// HEADER
+// ════════════════════════════════════════════════════════════════
+function updateHeader() {
+  document.getElementById('h-nodes').textContent = S.nodes.length;
+  document.getElementById('h-pods').textContent  = S.pods.length;
+  const run = S.pods.filter(p=>p.status==='Running').length;
+  const bad = S.pods.filter(p=>!['Running','Succeeded'].includes(p.status)).length;
+  document.getElementById('h-run').textContent = run;
+  document.getElementById('h-bad').textContent = bad;
+  document.getElementById('h-bad').style.color = bad > 0 ? 'var(--red)' : 'var(--green)';
+}
+
+// Timer
+setInterval(() => {
+  if (!S.startTime) return;
+  const s = Math.floor((Date.now() - S.startTime)/1000);
+  document.getElementById('elapsed').textContent =
+    [Math.floor(s/3600), Math.floor((s%3600)/60), s%60]
+      .map(x=>String(x).padStart(2,'0')).join(':');
+}, 1000);
+
+function renderStreamSummary() {
+  const live = S.pods.filter(p=>p.stream_mode==='live'||p.stream_mode==='watching').length;
+  const poll = S.pods.filter(p=>p.stream_mode==='polling').length;
+  document.getElementById('stream-summary').textContent = `${live} streaming  ${poll} polling`;
+}
+
+// ════════════════════════════════════════════════════════════════
+// PATTERN CARDS
+// ════════════════════════════════════════════════════════════════
+function renderPatCards() {
+  const el = document.getElementById('pat-cards');
+  el.innerHTML = S.patterns.map(p => {
+    const hasHits = (p.count||0) > 0;
+    return `
+      <div class="pat-card ${p.severity} ${hasHits?'hits':''}" id="pc-${esc(p.name)}"
+           onclick="openPv('${esc(p.name)}')">
+        <div class="pat-sev"></div>
+        <div>
+          <div class="pat-cnt" id="pcnt-${esc(p.name)}">${p.count||0}</div>
+          <div class="pat-sub">HITS</div>
+        </div>
+        <div class="pat-n">${p.name}</div>
+      </div>`;
+  }).join('');
+}
+
+function updatePatCount(name, count) {
+  const el = document.getElementById(`pcnt-${esc(name)}`);
+  if (el) el.textContent = count;
+  const card = document.getElementById(`pc-${esc(name)}`);
+  if (card && count > 0) card.classList.add('hits');
+}
+
+// ════════════════════════════════════════════════════════════════
+// NODES
+// ════════════════════════════════════════════════════════════════
+function renderNodes() {
+  const ready = S.nodes.filter(n=>n.ready).length;
+  const chip  = document.getElementById('nodes-chip');
+  chip.textContent = `${ready}/${S.nodes.length} ready`;
+  chip.className   = `chip ${ready < S.nodes.length ? 'warn' : 'ok'}`;
+
+  document.getElementById('nodes-panel').innerHTML = S.nodes.map(n => {
+    const nm    = S.nodeMetrics[n.name] || {};
+    const cpuP  = nm.cpu_pct || 0;
+    const memP  = nm.mem_pct || 0;
+    const cpuC  = cpuP > 80 ? 'crit' : cpuP > 60 ? 'hi' : 'cpu';
+    const memC  = memP > 80 ? 'crit' : memP > 60 ? 'hi' : 'mem';
+    const cpuLbl= nm.cpu_used_m ? `${cpuP}% (${nm.cpu_used_m}m)` : `${cpuP}%`;
+    const memLbl= nm.mem_used_mi ? `${memP}% (${nm.mem_used_mi}Mi)` : `${memP}%`;
+    const appPods = S.pods.filter(p=>p.node===n.name && !p.is_system);
+    const issues  = n.memory_pressure || n.disk_pressure || n.pid_pressure;
+
+    const chips = appPods.map(p => {
+      const mode = p.stream_mode || 'polling';
+      const cap  = p.capturing ? ' capturing' : '';
+      const cls  = p.status==='Pending'?'warn': p.restarts>2?'err': mode==='live'?'live': mode==='watching'?'watching':''
+      return `<div class="pchip ${cls}${cap}" onclick="focusPodLogs('${p.name}')" title="${p.name}">
+        ${p.name.split('-').slice(0,3).join('-')}
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="node-card">
+        <div class="node-name">
+          <span>${n.name.replace(/aks-[^-]+-/,'')}</span>
+          <div class="chip ${n.ready?'ok':'err'}">${n.ready?'Ready':'NotReady'}</div>
+        </div>
+        <div class="node-zone">Zone: ${n.zone}  ·  ${n.instance_type}</div>
+        ${issues ? `<div style="font-family:var(--mono);font-size:7px;color:var(--red);margin-bottom:6px;">
+          ${n.memory_pressure?'⚠ MemPressure ':''} ${n.disk_pressure?'⚠ DiskPressure ':''} ${n.pid_pressure?'⚠ PIDPressure':''}
+        </div>`:''}
+        <div class="mrow">
+          <div class="mlbl">CPU</div>
+          <div class="mbar"><div class="mfill ${cpuC}" style="width:${cpuP}%"></div></div>
+          <div class="mval">${cpuLbl}</div>
+        </div>
+        <div class="mrow">
+          <div class="mlbl">MEM</div>
+          <div class="mbar"><div class="mfill ${memC}" style="width:${memP}%"></div></div>
+          <div class="mval">${memLbl}</div>
+        </div>
+        <div class="pod-chips">${chips}</div>
+      </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+// PODS TABLE
+// ════════════════════════════════════════════════════════════════
+function renderPods() {
+  const txt  = document.getElementById('pod-filter').value.toLowerCase();
+  const st   = document.getElementById('status-filter').value;
+  const ns   = document.getElementById('ns-filter').value;
+
+  const rows = S.pods.filter(p => {
+    if (txt && !p.name?.includes(txt) && !p.namespace?.includes(txt)) return false;
+    if (st  && p.status !== st) return false;
+    if (ns  && p.namespace !== ns) return false;
+    return true;
+  }).map(p => {
+    const pm     = S.podMetrics[p.name] || {};
+    const cpuStr = pm.cpu_m !== undefined ? `${pm.cpu_m}m` : '—';
+    const memStr = pm.mem_mi !== undefined ? `${pm.mem_mi}Mi` : '—';
+    const cpuCol = pm.cpu_m > 800 ? 'var(--red)' : pm.cpu_m > 400 ? 'var(--yellow)' : 'var(--accent)';
+    const memCol = pm.mem_mi > 800 ? 'var(--red)' : pm.mem_mi > 400 ? 'var(--yellow)' : 'var(--blue)';
+    const rCol   = p.restarts === 0 ? 'var(--muted)' : p.restarts > 5 ? 'var(--red)' : 'var(--yellow)';
+    const mode   = p.stream_mode || 'polling';
+    const capBtn = p.capturing
+      ? `<button class="btn capturing" onclick="stopCapture('${p.name}')">CAPTURING — STOP</button>`
+      : `<button class="btn" onclick="startCapture('${p.name}','${p.namespace}')">CAPTURE</button>`;
+
+    return `<tr>
+      <td style="color:var(--text);max-width:160px;overflow:hidden;text-overflow:ellipsis">${p.name}</td>
+      <td style="color:var(--muted)">${p.namespace||'—'}</td>
+      <td style="color:var(--muted);font-size:8px">${(p.node||'').replace(/aks-[^-]+-/,'')}</td>
+      <td><span class="sdot ${p.status}"></span>${p.status}${p.termination_reason?` <span style="color:var(--red);font-size:7px">(${p.termination_reason})</span>`:''}</td>
+      <td style="color:${cpuCol}">${cpuStr}</td>
+      <td style="color:${memCol}">${memStr}</td>
+      <td style="color:${rCol}">${p.restarts}</td>
+      <td><span class="mode-badge ${mode}">${mode.toUpperCase()}</span></td>
+      <td style="color:var(--muted)">${timeSince(p.age)}</td>
+      <td><button class="btn" onclick="focusPodLogs('${p.name}')">LOGS</button></td>
+      <td>${capBtn}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('pods-tbody').innerHTML = rows ||
+    `<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:20px;">No pods match filter</td></tr>`;
+}
+
+// ════════════════════════════════════════════════════════════════
+// DEPLOYMENTS
+// ════════════════════════════════════════════════════════════════
+function renderDeploys() {
+  const ok  = S.deployments.filter(d=>(d.ready||0)>=(d.desired||0)&&(d.desired||0)>0).length;
+  const dc  = document.getElementById('deploy-chip');
+  dc.textContent = `${ok}/${S.deployments.length} healthy`;
+  dc.className   = `chip ${ok < S.deployments.length ? 'warn' : 'ok'}`;
+
+  document.getElementById('deploys-panel').innerHTML = S.deployments.map(d => {
+    const pct   = d.desired ? Math.round(((d.ready||0)/d.desired)*100) : 0;
+    const healthy = (d.ready||0) >= (d.desired||1);
+    const color = healthy ? 'var(--green)' : 'var(--yellow)';
+    const key   = `${d.namespace}/${d.name}`;
+    const cap   = S.deployCaps[key] || {};
+    const images = (d.images||[]).join(', ') || '—';
+
+    let capBtn = '';
+    if (cap.active) {
+      const stopIn = cap.stop_at ? Math.max(0, Math.round((cap.stop_at*1000 - Date.now())/1000)) : null;
+      capBtn = `<button class="btn capturing" onclick="stopDeployCap('${d.namespace}','${d.name}')">CAPTURING ALL PODS — STOP</button>
+        ${stopIn !== null ? `<span class="capture-timer">stops in ${fmtSecs(stopIn)}</span>` : ''}`;
+    } else {
+      capBtn = `<button class="btn" onclick="startDeployCap('${d.namespace}','${d.name}')">CAPTURE ALL PODS</button>`;
+    }
+
+    return `
+      <div class="deploy-card">
+        <div class="deploy-head">
+          <div class="deploy-name">${d.name}</div>
+          <div class="deploy-ns">${d.namespace}</div>
+          <div class="chip ${healthy?'ok':'warn'}" style="margin-left:auto">${healthy?'healthy':'updating'}</div>
+        </div>
+        <div class="deploy-grid">
+          ${dc_('DESIRED',   d.desired||0,  'var(--text)')}
+          ${dc_('READY',     d.ready||0,    (d.ready||0)<(d.desired||0)?'var(--red)':'var(--green)')}
+          ${dc_('UPDATED',   d.updated||0,  'var(--text)')}
+          ${dc_('STRATEGY',  d.strategy||'—', 'var(--blue)')}
+        </div>
+        <div class="deploy-img">IMAGE: <span>${images}</span></div>
+        <div class="deploy-bar"><div class="deploy-fill" style="width:${pct}%;background:${color}"></div></div>
+        <div class="deploy-actions">${capBtn}</div>
+      </div>`;
+  }).join('') || '<div style="padding:20px;font-family:var(--mono);font-size:9px;color:var(--muted);">No deployments</div>';
+}
+
+function dc_(lbl, val, color) {
+  return `<div class="dc"><div class="dc-lbl">${lbl}</div><div class="dc-val" style="color:${color}">${val}</div></div>`;
+}
+
+// ════════════════════════════════════════════════════════════════
+// HPA
+// ════════════════════════════════════════════════════════════════
+function renderHpa() {
+  const chip = document.getElementById('hpa-chip');
+  chip.textContent = `${S.hpas.length}`;
+  chip.className   = 'chip blue';
+
+  document.getElementById('hpa-panel').innerHTML = S.hpas.map(h => {
+    const metrics = (h.metrics||[]).map(m => `
+      <div class="hpa-metric">
+        <div class="hpa-lbl">${m.type||'—'}</div>
+        <div class="hpa-val">${m.current !== null && m.current !== undefined ? m.current+'%' : '—'}</div>
+        <div class="hpa-target">${m.target !== null && m.target !== undefined ? '/ '+m.target+'%' : ''}</div>
+      </div>`).join('');
+
+    const atMax = (h.current_replicas||0) >= (h.max_replicas||1);
+    const atMin = (h.current_replicas||0) <= (h.min_replicas||1);
+
+    return `
+      <div class="hpa-card">
+        <div class="hpa-name">
+          <span>${h.name} → ${h.target_name||'—'}</span>
+          <span style="color:var(--muted)">${h.namespace}</span>
+        </div>
+        <div class="hpa-metric">
+          <div class="hpa-lbl">REPLICAS</div>
+          <div class="hpa-val" style="color:${atMax?'var(--red)':atMin?'var(--muted)':'var(--text)'}">${h.current_replicas||0}</div>
+          <div class="hpa-target">/ min:${h.min_replicas} max:${h.max_replicas}</div>
+        </div>
+        ${metrics}
+        ${h.last_scale_time ? `<div style="font-family:var(--mono);font-size:7px;color:var(--muted);margin-top:4px;">Last scale: ${fmtTime(h.last_scale_time)}</div>` : ''}
+        ${atMax ? `<div style="font-family:var(--mono);font-size:8px;color:var(--red);margin-top:4px;">⚠ AT MAX REPLICAS</div>` : ''}
+      </div>`;
+  }).join('') || '<div style="padding:20px;font-family:var(--mono);font-size:9px;color:var(--muted);">No HPAs configured</div>';
+}
+
+// ════════════════════════════════════════════════════════════════
+// CAPACITY
+// ════════════════════════════════════════════════════════════════
+function renderCapacity() {
+  document.getElementById('cap-chip').textContent = `${S.capacity.length} nodes`;
+
+  document.getElementById('capacity-panel').innerHTML = S.capacity.map(c => {
+    const cpuFreeGb = (c.cpu_free_m / 1000).toFixed(1);
+    const memFreeGb = (c.mem_free_mi / 1024).toFixed(1);
+    const cpuAllocG = (c.cpu_alloc_m / 1000).toFixed(1);
+    const memAllocG = (c.mem_alloc_mi / 1024).toFixed(1);
+    const nm        = S.nodeMetrics[c.node] || {};
+    const cpuP      = nm.cpu_pct || 0;
+    const memP      = nm.mem_pct || 0;
+    const estColor  = c.est_more_pods === 0 ? 'var(--red)' : c.est_more_pods < 3 ? 'var(--yellow)' : 'var(--green)';
+
+    return `
+      <div class="cap-card">
+        <div class="cap-node-name">${c.node.replace(/aks-[^-]+-/,'')}</div>
+        <div class="cap-zone">Zone: ${c.zone}</div>
+        <div class="mrow">
+          <div class="mlbl">CPU</div>
+          <div class="mbar"><div class="mfill ${cpuP>80?'crit':cpuP>60?'hi':'cpu'}" style="width:${cpuP}%"></div></div>
+          <div class="mval">${cpuP}%</div>
+        </div>
+        <div class="mrow">
+          <div class="mlbl">MEM</div>
+          <div class="mbar"><div class="mfill ${memP>80?'crit':memP>60?'hi':'mem'}" style="width:${memP}%"></div></div>
+          <div class="mval">${memP}%</div>
+        </div>
+        <div class="cap-pods-row">
+          <div class="cap-pods-item">App pods: <span>${c.app_pod_count}</span></div>
+          <div class="cap-pods-item">System: <span style="color:var(--muted)">${c.sys_pod_count} (excluded)</span></div>
+        </div>
+        <div style="font-family:var(--mono);font-size:8px;color:var(--muted);margin-top:6px;">
+          FREE — CPU: <span style="color:var(--text)">${cpuFreeGb} cores</span>
+          &nbsp;&nbsp; MEM: <span style="color:var(--text)">${memFreeGb} GB</span>
+          &nbsp;&nbsp; of ${cpuAllocG} cores / ${memAllocG} GB
+        </div>
+        <div class="cap-est">
+          Can accept: <span style="color:${estColor};font-size:16px;font-weight:300">${c.est_more_pods}</span>
+          more app pods &nbsp;<span style="font-size:8px;color:var(--muted)">(bottleneck: ${c.bottleneck})</span>
+        </div>
+        ${c.taint_warning ? `<div class="cap-taint">⚠ Node has taints: ${c.taints.join(', ')} — only tolerating pods can schedule</div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+// ZONES
+// ════════════════════════════════════════════════════════════════
+function renderZones() {
+  const zoneMap = {};
+  S.nodes.forEach(n => {
+    const z = n.zone || 'unknown';
+    if (!zoneMap[z]) zoneMap[z] = {nodes:[], pods:0, failing:0};
+    zoneMap[z].nodes.push(n.name);
+  });
+
+  S.pods.filter(p=>!p.is_system).forEach(p => {
+    const node = S.nodes.find(n=>n.name===p.node);
+    if (!node) return;
+    const z = node.zone || 'unknown';
+    if (!zoneMap[z]) return;
+    zoneMap[z].pods++;
+    if (!['Running','Succeeded'].includes(p.status)) zoneMap[z].failing++;
+  });
+
+  const zones   = Object.entries(zoneMap);
+  const podCounts = zones.map(([,v])=>v.pods);
+  const maxPods = Math.max(...podCounts, 1);
+  const minPods = Math.min(...podCounts);
+  const imbalanced = maxPods > minPods * 2 && zones.length > 1;
+
+  document.getElementById('zones-panel').innerHTML =
+    `<div class="zone-map">
+      ${imbalanced ? `<div style="font-family:var(--mono);font-size:9px;color:var(--yellow);padding:6px 0 10px;">⚠ Zone imbalance detected — pod distribution is uneven</div>` : ''}
+      ${zones.map(([zone, info]) => {
+        const allFailing = info.failing > 0 && info.failing === info.pods;
+        const cls = allFailing ? 'all-failing' : imbalanced && info.pods === maxPods ? 'imbalanced' : '';
+        return `
+          <div class="zone-row ${cls}">
+            <div class="zone-name">${zone}</div>
+            <div class="zone-nodes">${info.nodes.map(n=>n.replace(/aks-[^-]+-/,'')).join(', ')}</div>
+            <div class="zone-pods" style="color:${allFailing?'var(--red)':info.failing>0?'var(--yellow)':'var(--text)'}">
+              ${info.pods} pods ${info.failing>0?`<span style="font-size:9px;color:var(--red)">(${info.failing} failing)</span>`:''}
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+// ════════════════════════════════════════════════════════════════
+// EVENTS
+// ════════════════════════════════════════════════════════════════
+function applyEvent(ev) {
+  if (ev.tier === 'noise') {
+    S.noiseEvents.unshift(ev);
+    S.noiseEvents = S.noiseEvents.slice(0, 200);
+  } else {
+    // Dedup
+    const key = `${ev.object}-${ev.reason}`;
+    const idx = S.events.findIndex(e => `${e.object}-${e.reason}` === key);
+    if (idx >= 0) {
+      S.events[idx].count = ev.count;
+      S.events[idx].time  = ev.time;
+    } else {
+      S.events.unshift(ev);
+      S.events = S.events.slice(0, 500);
+    }
+  }
+  renderEvents();
+}
+
+function renderEvents() {
+  const warnOnly = document.getElementById('warn-only').checked;
+  const evts = warnOnly ? S.events.filter(e=>e.type==='Warning') : S.events;
+  const wc   = S.events.filter(e=>e.type==='Warning').length;
+
+  const chip = document.getElementById('events-chip');
+  chip.textContent = `${wc} warn`;
+  chip.className   = `chip ${wc > 0 ? 'err' : 'ok'}`;
+
+  const crit = evts.filter(e=>e.tier==='critical');
+  const imp  = evts.filter(e=>e.tier==='important');
+
+  const renderEvtList = (list) => list.slice(0,50).map(e => `
+    <div class="event-item tier-${e.tier}">
+      <div class="etop">
+        <span class="etype ${e.type}">${e.type}</span>
+        <span class="ereason">${e.reason}</span>
+        ${e.count > 1 ? `<span class="ecnt">×${e.count}</span>` : ''}
+        <span class="etime">${fmtTime(e.time)}</span>
+      </div>
+      <div class="emsg">${e.message||''}</div>
+      <div class="eobj">${e.kind||''} / ${e.object||''} · ${e.namespace||''}</div>
+    </div>`).join('');
+
+  document.getElementById('critical-events').innerHTML =
+    crit.length ? `<div class="ev-section-title">CRITICAL (${crit.length})</div>${renderEvtList(crit)}` : '';
+
+  document.getElementById('important-events').innerHTML =
+    imp.length ? `<div class="ev-section-title">IMPORTANT (${imp.length})</div>${renderEvtList(imp)}` : '';
+}
+
+let noiseVisible = false;
+function toggleNoiseEvents() {
+  noiseVisible = !noiseVisible;
+  document.getElementById('show-all-btn').textContent = noiseVisible ? 'HIDE ALL EVENTS' : 'SHOW ALL EVENTS';
+  const section = document.getElementById('noise-section');
+  section.style.display = noiseVisible ? 'block' : 'none';
+  if (noiseVisible) renderNoiseEvents();
+}
+
+function renderNoiseEvents() {
+  // Group by namespace
+  const byNs = {};
+  [...S.events, ...S.noiseEvents].forEach(e => {
+    const ns = e.namespace || 'no namespace';
+    if (!byNs[ns]) byNs[ns] = [];
+    byNs[ns].push(e);
+  });
+  document.getElementById('noise-events-list').innerHTML =
+    Object.entries(byNs).map(([ns, evts]) => `
+      <div class="ev-section-title">${ns}</div>
+      ${evts.slice(0,30).map(e => `
+        <div class="event-item">
+          <div class="etop">
+            <span class="etype ${e.type}">${e.type}</span>
+            <span class="ereason">${e.reason}</span>
+            ${e.count > 1 ? `<span class="ecnt">×${e.count}</span>` : ''}
+            <span class="etime">${fmtTime(e.time)}</span>
+          </div>
+          <div class="emsg">${e.message||''}</div>
+        </div>`).join('')}
+    `).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+// ALERTS PANEL
+// ════════════════════════════════════════════════════════════════
+let alertsList = [];
+
+function renderAlertsPanel() {
+  const chip = document.getElementById('alerts-chip');
+  chip.textContent = alertsList.length;
+  chip.className   = `chip ${alertsList.length > 0 ? 'err' : 'ok'}`;
+
+  document.getElementById('alerts-panel').innerHTML = alertsList.slice(0,30).map(a => {
+    const icon = alertIcon(a.type);
+    return `
+      <div class="event-item">
+        <div class="etop">
+          <span style="font-size:12px">${icon}</span>
+          <span class="ereason" style="color:var(--yellow)">${a.type.replace(/_/g,' ').toUpperCase()}</span>
+          <span class="etime">${fmtTime(a.time)}</span>
+        </div>
+        <div class="emsg">${alertMsg(a)}</div>
+      </div>`;
+  }).join('') || '<div style="padding:16px;font-family:var(--mono);font-size:9px;color:var(--muted);">No alerts</div>';
+}
+
+function alertIcon(type) {
+  const m = {restart:'🔄',log_flood:'⚡',previous_captured:'💾',
+             rollout_capture_started:'⏺',rollout_complete:'✅',
+             capture_stopped:'⏹',ingress_gap:'🚨'};
+  return m[type] || 'ℹ️';
+}
+
+function alertMsg(a) {
+  switch(a.type) {
+    case 'restart':                return `${a.pod} restarted (total: ${a.restarts})`;
+    case 'log_flood':              return `${a.pod}: ${a.rate} lines/10s — snapshot taken`;
+    case 'previous_captured':      return `Previous logs saved: ${a.file}`;
+    case 'rollout_capture_started':return `Rollout detected: ${a.deploy} — capture started automatically`;
+    case 'rollout_complete':       return `${a.deploy} rollout complete — capture stops in ${a.stop_in}min`;
+    case 'capture_stopped':        return `Capture ended: ${a.deploy}`;
+    case 'ingress_gap':            return `Ingress log gap: ${a.gap_secs}s silence`;
+    default: return JSON.stringify(a);
+  }
+}
+
+function handleAlert(a) {
+  alertsList.unshift(a);
+  alertsList = alertsList.slice(0, 100);
+  renderAlertsPanel();
+
+  // Toast
+  const cls  = ['ingress_gap','log_flood','restart'].includes(a.type) ? 'warn' :
+               a.type.includes('complete') ? 'ok' : 'info';
+  showToast(alertIcon(a.type), a.type.replace(/_/g,' ').toUpperCase(), alertMsg(a), cls);
+}
+
+function showToast(icon, type, msg, cls='info') {
+  const wrap = document.getElementById('alerts-wrap');
+  const div  = document.createElement('div');
+  div.className = `toast ${cls}`;
+  div.innerHTML = `
+    <div class="t-icon">${icon}</div>
+    <div class="t-body">
+      <div class="t-type">${type}</div>
+      <div class="t-msg">${msg}</div>
+    </div>
+    <div class="t-close" onclick="this.parentElement.remove()">✕</div>`;
+  wrap.appendChild(div);
+  setTimeout(() => div.remove(), 8000);
+}
+
+// ════════════════════════════════════════════════════════════════
+// INGRESS HEALTH
+// ════════════════════════════════════════════════════════════════
+function renderIngressHealth() {
+  const ih   = S.ingressHealth;
+  const dot  = document.getElementById('ih-dot');
+  const lbl  = document.getElementById('ih-lbl');
+  const status = ih.status || 'unknown';
+
+  dot.className = `ih-dot ${status === 'unknown' ? '' : status}`;
+  lbl.textContent = `INGRESS ${status.toUpperCase()}`;
+
+  // Gap banner
+  document.getElementById('gap-banner').classList.toggle('show', ih.gap_detected);
+
+  // Traffic tab stats
+  const fivxx   = ih.rate_5xx_60s || 0;
+  const refused = ih.upstream_refused_60s || 0;
+  const el5     = document.getElementById('t-5xx');
+  const elr     = document.getElementById('t-refused');
+  const els     = document.getElementById('t-ingress-status');
+  if (el5) {
+    el5.textContent = fivxx;
+    el5.className   = `istat-val ${fivxx>10?'red':fivxx>2?'yellow':'green'}`;
+  }
+  if (elr) {
+    elr.textContent = refused;
+    elr.className   = `istat-val ${refused>5?'red':refused>1?'yellow':'green'}`;
+  }
+  if (els) {
+    els.textContent = status.toUpperCase();
+    els.className   = `istat-val ${status === 'green' ? 'green' : status === 'yellow' ? 'yellow' : status === 'red' ? 'red' : ''}`;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// PATTERN TIMELINE
+// ════════════════════════════════════════════════════════════════
+function renderTimelines() {
+  const wrap = document.getElementById('timelines-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = S.patterns.map(p => `
+    <div class="timeline-wrap">
+      <div class="timeline-title">
+        <span style="color:${p.severity==='critical'?'var(--red)':'var(--yellow)'}">${p.name}</span>
+        <span style="display:flex;align-items:center;gap:6px;">
+          <span style="font-family:var(--mono);font-size:8px;color:var(--muted);">window:</span>
+          <select class="tw-sel" onchange="setTimelineWindow(${esc(p.name)}, this.value)" id="tw-${esc(p.name)}">
+            <option value="15" ${timelineWindow===15?'selected':''}>15m</option>
+            <option value="30" ${timelineWindow===30?'selected':''}>30m</option>
+            <option value="60" ${timelineWindow===60?'selected':''}>60m</option>
+            <option value="0">all</option>
+          </select>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--text)">${p.count||0} total hits</span>
+        </span>
+      </div>
+      <div class="timeline-canvas-wrap">
+        <canvas id="tc-${esc(p.name)}"></canvas>
+      </div>
+    </div>`).join('');
+
+  S.patterns.forEach(p => drawTimeline(p));
+}
+
+function setTimelineWindow(patName, val) {
+  timelineWindow = parseInt(val) || 0;
+  const p = S.patterns.find(x=>esc(x.name)===patName);
+  if (p) drawTimeline(p);
+}
+
+function drawTimeline(p) {
+  const canvas = document.getElementById(`tc-${esc(p.name)}`);
+  if (!canvas) return;
+  const ctx    = canvas.getContext('2d');
+  const w      = canvas.parentElement.clientWidth || 400;
+  const h      = 80;
+  canvas.width = w; canvas.height = h;
+
+  const timeline = p.timeline || [];
+  const now      = Date.now();
+  const windowMs = timelineWindow > 0 ? timelineWindow * 60 * 1000 : Infinity;
+  const filtered = timeline.filter(t => {
+    const age = now - new Date(t.t).getTime();
+    return age <= windowMs;
+  });
+
+  if (!filtered.length) {
+    ctx.fillStyle = 'rgba(74,96,122,0.3)';
+    ctx.fillRect(0, h/2 - 0.5, w, 1);
+    return;
+  }
+
+  // Bucket into 30 time buckets
+  const buckets = 30;
+  const tStart  = timelineWindow > 0 ? now - windowMs : new Date(filtered[0].t).getTime();
+  const tEnd    = now;
+  const bSize   = (tEnd - tStart) / buckets;
+  const counts  = new Array(buckets).fill(0);
+
+  filtered.forEach(t => {
+    const bi = Math.min(buckets-1, Math.floor((new Date(t.t).getTime() - tStart) / bSize));
+    if (bi >= 0) counts[bi]++;
+  });
+
+  const maxC = Math.max(...counts, 1);
+  const col  = p.severity === 'critical' ? '#ff5454' : '#f0b429';
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(74,96,122,0.15)';
+  ctx.fillRect(0, 0, w, h);
+
+  const bw = w / buckets;
+  counts.forEach((c, i) => {
+    const bh = Math.max(2, (c / maxC) * (h - 10));
+    ctx.fillStyle = c > 0 ? col : 'rgba(74,96,122,0.2)';
+    ctx.fillRect(i * bw + 1, h - bh, bw - 2, bh);
+  });
+
+  // Latest count label
+  ctx.fillStyle = col;
+  ctx.font = '10px IBM Plex Mono, monospace';
+  ctx.fillText(`${filtered.length} hits in window`, 8, 14);
+}
+
+function handlePatternHit(entry) {
+  const p = S.patterns.find(x => x.name === entry.pattern);
+  if (!p) return;
+  p.count = entry.count;
+  if (!p.timeline) p.timeline = [];
+  p.timeline.push({t: entry.time, count: entry.count, pod: entry.pod});
+  if (p.timeline.length > 2000) p.timeline.shift();
+  updatePatCount(entry.pattern, entry.count);
+  if (!S.patternData[entry.pattern]) S.patternData[entry.pattern] = [];
+  S.patternData[entry.pattern].unshift(entry);
+  if (pvPattern === entry.pattern && !pvPaused) {
+    pvLines = S.patternData[entry.pattern];
+    renderPvLines();
+  }
+  // Redraw timeline if visible
+  drawTimeline(p);
+}
+
+// ════════════════════════════════════════════════════════════════
+// PATTERN VIEWER
+// ════════════════════════════════════════════════════════════════
+async function openPv(patName) {
+  const realName = S.patterns.find(p => esc(p.name) === patName)?.name || patName;
+  pvPattern = realName;
+  pvPaused  = true;
+  document.getElementById('pv-pause-btn').textContent = 'PLAY';
+
+  try {
+    const r = await apiGet('matched', {pattern_name: realName});
+    if (r.ok) {
+      pvLines = (await r.json()).reverse();
+      S.patternData[realName] = pvLines;
+    }
+  } catch(e) {}
+
+  pvIdx = 0;
+  const p   = S.patterns.find(x=>x.name===realName);
+  const sev = p?.severity === 'critical' ? 'crit' : 'warn';
+  document.getElementById('pv-name').textContent = realName;
+  document.getElementById('pv-cnt').textContent  = pvLines.length;
+  document.getElementById('pv-cnt').className    = `pv-cnt ${sev}`;
+  renderPvLines();
+  document.getElementById('pv-overlay').classList.add('open');
+}
+
+function closePv() { document.getElementById('pv-overlay').classList.remove('open'); pvPattern=null; }
+
+function renderPvLines() {
+  const body = document.getElementById('pv-body');
+  if (!pvLines.length) {
+    body.innerHTML = `<div style="font-family:var(--mono);font-size:10px;color:var(--muted);padding:20px;">No hits yet.</div>`;
+    updatePvPos(); return;
+  }
+  const p   = S.patterns.find(x=>x.name===pvPattern);
+  const pat = p?.grep || '';
+
+  body.innerHTML = pvLines.map((e,i) => {
+    let hl = escHtml(e.line||'');
+    try { hl = hl.replace(new RegExp(pat, 'gi'), m=>`<em>${m}</em>`); } catch(ex){}
+    return `
+      <div class="pv-line ${i===pvIdx?'active':''}" id="pvl-${i}" onclick="pvSel(${i})">
+        <div class="pv-meta"><span>${e.pod}</span><span style="color:var(--muted)">${e.ns}</span><span style="color:var(--muted)">${fmtTime(e.time)}</span></div>
+        <div class="pv-text">${hl}</div>
+      </div>`;
+  }).join('');
+  updatePvPos();
+}
+
+function pvSel(i) {
+  pvIdx = i;
+  document.querySelectorAll('.pv-line').forEach((el,j)=>el.classList.toggle('active',j===i));
+  updatePvPos();
+}
+
+function pvNav(dir) {
+  pvIdx = Math.max(0, Math.min(pvLines.length-1, pvIdx+dir));
+  pvSel(pvIdx);
+  document.getElementById(`pvl-${pvIdx}`)?.scrollIntoView({block:'center'});
+}
+
+function updatePvPos() {
+  document.getElementById('pv-pos').textContent = pvLines.length ? `${pvIdx+1} / ${pvLines.length}` : '0 / 0';
+}
+
+function togglePvPause() {
+  pvPaused = !pvPaused;
+  document.getElementById('pv-pause-btn').textContent = pvPaused ? 'PLAY' : 'PAUSE';
+}
+
+// ════════════════════════════════════════════════════════════════
+// PREVIOUS LOGS VIEWER
+// ════════════════════════════════════════════════════════════════
+let prevRawContent = '';
+
+async function openPrevLogs(filename) {
+  document.getElementById('prev-title').textContent = filename;
+  document.getElementById('prev-content').textContent = 'Loading...';
+  document.getElementById('prev-overlay').classList.add('open');
+  try {
+    const r = await apiGet('previous_content', {filename});
+    if (r.ok) {
+      const data = await r.json();
+      prevRawContent = data.content || '';
+      document.getElementById('prev-content').textContent = prevRawContent;
+    } else {
+      document.getElementById('prev-content').textContent = 'Failed to load.';
+    }
+  } catch(e) {
+    document.getElementById('prev-content').textContent = `Error: ${e}`;
+  }
+}
+
+function closePrev() { document.getElementById('prev-overlay').classList.remove('open'); }
+
+function filterPrevContent() {
+  const grep = document.getElementById('prev-grep').value.toLowerCase();
+  if (!grep) {
+    document.getElementById('prev-content').textContent = prevRawContent;
+    return;
+  }
+  const lines = prevRawContent.split('\n').filter(l => l.toLowerCase().includes(grep));
+  document.getElementById('prev-content').textContent = lines.join('\n');
+}
+
+// ════════════════════════════════════════════════════════════════
+// CAPTURE TAB
+// ════════════════════════════════════════════════════════════════
+async function refreshCaptureTab() {
+  try {
+    const r = await apiGet('disk');
+    if (r.ok) { const d = await r.json(); S.sessionMb = d.session_mb; updateDiskBar(); }
+  } catch(e){}
+
+  try {
+    const r = await apiGet('previous');
+    if (r.ok) {
+      const files = await r.json();
+      document.getElementById('previous-files-list').innerHTML =
+        files.length ? files.map(f => `
+          <div class="cap-file-row">
+            <div class="cap-file-name">${f.name}</div>
+            <div class="cap-file-size">${fmtBytes(f.size)}</div>
+            <button class="btn" onclick="openPrevLogs('${f.name}')">VIEW</button>
+          </div>`).join('') :
+        '<div style="font-family:var(--mono);font-size:9px;color:var(--muted);padding:6px 0;">None captured yet</div>';
+    }
+  } catch(e){}
+
+  try {
+    const r = await apiGet('captures');
+    if (r.ok) {
+      const caps = await r.json();
+      document.getElementById('manual-captures-list').innerHTML =
+        (caps.manual||[]).length ? caps.manual.map(f=>`
+          <div class="cap-file-row">
+            <div class="cap-file-name">${f.name}</div>
+            <div class="cap-file-size">${fmtBytes(f.size)}</div>
+          </div>`).join('') :
+        '<div style="font-family:var(--mono);font-size:9px;color:var(--muted);padding:6px 0;">No manual captures</div>';
+
+      const depHtml = Object.entries(caps.deployments||{}).map(([name, files]) =>
+        `<div style="margin-bottom:8px;">
+          <div style="font-family:var(--mono);font-size:9px;color:var(--blue);margin-bottom:4px;">${name}</div>
+          ${files.map(f=>`<div class="cap-file-row">
+            <div class="cap-file-name">${f.name}</div>
+            <div class="cap-file-size">${fmtBytes(f.size)}</div>
+          </div>`).join('')}
+        </div>`).join('');
+      document.getElementById('deploy-captures-list').innerHTML =
+        depHtml || '<div style="font-family:var(--mono);font-size:9px;color:var(--muted);padding:6px 0;">No deployment captures</div>';
+    }
+  } catch(e){}
+
+  const matchedHtml = S.patterns.map(p => `
+    <div class="cap-file-row">
+      <div class="cap-file-name" style="color:${p.severity==='critical'?'var(--red)':'var(--yellow)'}">${p.name}</div>
+      <div class="cap-file-size">${p.count||0} hits</div>
+      <button class="btn" onclick="openPv('${esc(p.name)}')">VIEW</button>
+    </div>`).join('');
+  document.getElementById('matched-files-list').innerHTML = matchedHtml;
+
+  const actCaps = [
+    ...Object.entries(S.deployCaps).filter(([,v])=>v.active).map(([k,v])=>
+      `<div class="cap-file-row"><div class="cap-file-name">📦 ${v.name} (${v.ns})</div>
+       <button class="btn capturing" onclick="stopDeployCap('${v.ns}','${v.name}')">STOP</button></div>`
+    ),
+    ...S.pods.filter(p=>p.capturing).map(p=>
+      `<div class="cap-file-row"><div class="cap-file-name">🔴 ${p.name}</div>
+       <button class="btn capturing" onclick="stopCapture('${p.name}')">STOP</button></div>`
+    ),
+  ];
+  document.getElementById('active-captures-list').innerHTML =
+    actCaps.length ? actCaps.join('') :
+    '<div style="font-family:var(--mono);font-size:9px;color:var(--muted);padding:6px 0;">No active captures</div>';
+}
+
+function updateDiskBar() {
+  document.getElementById('disk-used').textContent = `${S.sessionMb.toFixed(1)} MB / — MB`;
+}
+
+// ════════════════════════════════════════════════════════════════
+// LOG STRIP
+// ════════════════════════════════════════════════════════════════
+function handleLogLine(msg) {
+  if (activePod && msg.pod !== activePod) return;
+  const cls = classifyLog(msg.line);
+  const line = {pod:msg.pod, ns:msg.ns, line:msg.line, cls, hit:msg.hit, ts:Date.now()};
+  if (logPaused) {
+    logBuffer.push(line);
+    if (logBuffer.length > 5000) logBuffer.shift();
+    document.getElementById('buf-cnt').textContent = logBuffer.length;
+  } else {
+    appendLog(line);
+  }
+}
+
+function classifyLog(line) {
+  // Don't classify monitor's own API traffic as errors
+  if (line.includes('/aks/monitor') || line.includes('"/ws')) return 'info';
+  const l = line.toLowerCase();
+  if (/error|err |exception|panic|fatal|critical/.test(l)) return 'err';
+  if (/warn|warning|timeout|retry|backoff/.test(l)) return 'warn';
+  return 'info';
+}
+
+function appendLog(line) {
+  logLines.push(line);
+  if (logLines.length > LOG_MAX) logLines.shift();
+  const grep = logGrep;
+  if (grep && !line.line.toLowerCase().includes(grep)) return;
+  const container = document.getElementById('log-container');
+  const div = document.createElement('div');
+  div.className = `ll ${line.cls}${line.hit?' hit':''} new`;
+  div.textContent = `${fmtLogTs(line.ts)} [${line.pod}] ${line.line}`;
+  container.appendChild(div);
+  if (container.children.length > LOG_MAX) container.removeChild(container.firstChild);
+  if (document.getElementById('log-tail').checked) container.scrollTop = container.scrollHeight;
+}
+
+function toggleLogPause() {
+  logPaused = !logPaused;
+  const btn    = document.getElementById('pause-btn');
+  const banner = document.getElementById('paused-bar');
+  btn.textContent = logPaused ? 'PLAY' : 'PAUSE';
+  btn.classList.toggle('active', logPaused);
+  banner.classList.toggle('show', logPaused);
+  if (!logPaused) {
+    logBuffer.forEach(l => appendLog(l));
+    logBuffer = [];
+    document.getElementById('buf-cnt').textContent = 0;
+  }
+}
+
+function applyLogGrep() {
+  logGrep = document.getElementById('log-grep').value.toLowerCase();
+  document.querySelectorAll('.ll').forEach(el => {
+    el.style.display = (!logGrep || el.textContent.toLowerCase().includes(logGrep)) ? '' : 'none';
+  });
+}
+
+async function focusPodLogs(pod) {
+  activePod = pod;
+  document.getElementById('log-pod-chip').textContent = pod.substring(0,28);
+  logLines = []; logBuffer = [];
+  document.getElementById('log-container').innerHTML = '';
+  if (logPaused) toggleLogPause();
+  await api('pod_view', {pod});
+}
+
+function clearLogs() {
+  logLines = []; logBuffer = [];
+  document.getElementById('log-container').innerHTML = '';
+  document.getElementById('log-pod-chip').textContent = 'all pods';
+  if (activePod) {
+    api('pod_unview', {pod: activePod});
+    activePod = null;
+  }
+}
+
+function handleModeChange(msg) {
+  const pod = S.pods.find(p => p.name === msg.pod);
+  if (pod) pod.stream_mode = msg.mode;
+  renderStreamSummary();
+}
+
+// ════════════════════════════════════════════════════════════════
+// CAPTURE CONTROLS
+// ════════════════════════════════════════════════════════════════
+async function startCapture(pod, ns) {
+  await api('pod_capture_start', {pod, ns});
+  showToast('⏺', 'CAPTURE STARTED', `Capturing logs for ${pod}`, 'info');
+}
+
+async function stopCapture(pod) {
+  await api('pod_capture_stop', {pod});
+  showToast('⏹', 'CAPTURE STOPPED', `Stopped capturing ${pod}`, 'ok');
+}
+
+async function startDeployCap(ns, name) {
+  await api('deploy_capture_start', {ns, name});
+  showToast('⏺', 'DEPLOYMENT CAPTURE', `Capturing all pods of ${name}`, 'info');
+}
+
+async function stopDeployCap(ns, name) {
+  await api('deploy_capture_stop', {ns, name});
+  showToast('⏹', 'CAPTURE STOPPED', `Stopped capturing ${name}`, 'ok');
+}
+
+// ════════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ════════════════════════════════════════════════════════════════
+function switchMainTab(name, el) {
+  document.querySelectorAll('.mtab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-page').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById(`tp-${name}`).classList.add('active');
+  if (name === 'capture') refreshCaptureTab();
+  if (name === 'traffic') { renderTimelines(); renderIngressHealth(); }
+}
+
+// ════════════════════════════════════════════════════════════════
+// UTILS
+// ════════════════════════════════════════════════════════════════
+function esc(s) { return (s||'').replace(/[^a-zA-Z0-9]/g,'_'); }
+function escHtml(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  try {
+    const ts = iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z';
+    const diff = Math.floor((Date.now() - new Date(ts))/1000);
+    if (diff < 0)    return 'just now';
+    if (diff < 60)   return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+    return `${Math.floor(diff/3600)}h ago`;
+  } catch { return iso; }
+}
+
+function timeSince(iso) {
+  try {
+    const ts = iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z';
+    const diff = Math.floor((Date.now() - new Date(ts))/1000);
+    if (diff < 60)    return `${diff}s`;
+    if (diff < 3600)  return `${Math.floor(diff/60)}m`;
+    if (diff < 86400) return `${Math.floor(diff/3600)}h`;
+    return `${Math.floor(diff/86400)}d`;
+  } catch { return '—'; }
+}
+
+function fmtLogTs(ts) {
+  return new Date(ts).toISOString().replace('T',' ').replace('Z','').substring(0,19);
+}
+
+function fmtBytes(b) {
+  if (!b) return '0 B';
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b/1024).toFixed(1)} KB`;
+  return `${(b/1048576).toFixed(1)} MB`;
+}
+
+function fmtSecs(s) {
+  const m = Math.floor(s/60), ss = s%60;
+  return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+}
+
+async function exportSnapshot() {
+  try {
+    const r = await apiGet('state');
+    const d = await r.json();
+    const b = new Blob([JSON.stringify(d,null,2)],{type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `aks-snapshot-${Date.now()}.json`;
+    a.click();
+    showToast('💾','EXPORTED','Snapshot downloaded','ok');
+  } catch(e) { showToast('❌','ERROR',`Export failed: ${e}`,'warn'); }
+}
+
+async function generateSummary() {
+  await api('stop');
+  showToast('📄','SUMMARY','Summary written to disk','ok');
+}
+
+async function stopSession() {
+  if (!confirm('Stop monitoring session and write summary?')) return;
+  await api('stop');
+  setLive(false);
+  document.getElementById('live-lbl').textContent = 'STOPPED';
+  showToast('⏹','STOPPED','Session stopped. Summary written to PVC.','ok');
+}
+
+// ════════════════════════════════════════════════════════════════
+// BOOT
+// ════════════════════════════════════════════════════════════════
+connect();
+
+// Refresh capture tab periodically if visible
+setInterval(() => {
+  if (document.getElementById('tp-capture').classList.contains('active')) {
+    refreshCaptureTab();
+  }
+}, 10000);
+
+// Redraw timelines periodically
+setInterval(() => {
+  if (document.getElementById('tp-traffic').classList.contains('active')) {
+    S.patterns.forEach(p => drawTimeline(p));
+  }
+}, 5000);
+</script>
+</body>
+</html>

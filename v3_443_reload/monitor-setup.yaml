@@ -1,0 +1,242 @@
+# =============================================================================
+# AKS Monitor — SETUP (run once)
+# =============================================================================
+# Step 1: kubectl apply -f monitor-setup.yaml
+# Step 2: kubectl apply -f ingress-aks-monitor.yaml
+# =============================================================================
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aks-monitor
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aks-monitor-sa
+  namespace: aks-monitor
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aks-monitor-role
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "pods/log", "events", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling/v2", "autoscaling/v2beta2"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aks-monitor-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: aks-monitor-role
+subjects:
+  - kind: ServiceAccount
+    name: aks-monitor-sa
+    namespace: aks-monitor
+
+---
+# CHANGED: accessModes → ReadWriteMany, storageClassName → azurefile-csi
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aks-monitor-data
+  namespace: aks-monitor
+spec:
+  accessModes: [ReadWriteMany]        # RWX — multiple pods can mount simultaneously
+  storageClassName: azurefile-csi     # Azure File Share (not disk)
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aks-monitor-patterns
+  namespace: aks-monitor
+data:
+  patterns.yaml: |
+    patterns:
+      - name: Connection Timeout
+        pods: ["*"]
+        grep: "connection timed out|connect timeout|upstream timed out"
+        severity: critical
+
+      - name: Upstream 5xx
+        pods: ["*"]
+        grep: "upstream.*50[0-9]|502 Bad Gateway|503 Service Unavailable"
+        severity: critical
+
+      - name: DB Connection Failed
+        pods: ["*"]
+        grep: "dial tcp.*connection refused|database.*connection.*failed|FATAL.*database"
+        severity: critical
+
+      - name: OOM / Memory
+        pods: ["*"]
+        grep: "OOMKilled|OutOfMemoryError|signal: killed"
+        severity: critical
+
+      - name: Panic / Fatal
+        pods: ["*"]
+        grep: "panic:|PANIC|FATAL|fatal error"
+        severity: critical
+
+      - name: Auth Failures
+        pods: ["*"]
+        grep: "401 Unauthorized|403 Forbidden|authentication failed"
+        severity: warning
+
+      - name: Retry / Backoff
+        pods: ["*"]
+        grep: "retry|backoff|back-off|retrying"
+        severity: warning
+
+      - name: Slow Response
+        pods: ["*"]
+        grep: "slow query|execution time exceeded"
+        severity: warning
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aks-monitor-svc
+  namespace: aks-monitor
+spec:
+  selector:
+    app: aks-monitor
+  ports:
+    - port: 8080
+      targetPort: 8080
+
+---
+# =============================================================================
+# DEPLOYMENT — edit ACTIVITY_NAME and NAMESPACES per incident
+# Keep replicas: 0 when not in use
+# Start: kubectl scale deployment aks-monitor -n aks-monitor --replicas=1
+# Stop:  kubectl scale deployment aks-monitor -n aks-monitor --replicas=0
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aks-monitor
+  namespace: aks-monitor
+  labels:
+    app: aks-monitor
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: aks-monitor
+  template:
+    metadata:
+      labels:
+        app: aks-monitor
+    spec:
+      serviceAccountName: aks-monitor-sa
+      containers:
+        - name: monitor
+          image: sbacr01.azurecr.io/aks-monitor:v3_reload
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+
+          env:
+            # ── EDIT THESE PER INCIDENT ──────────────────────────────────────
+            - name: ACTIVITY_NAME
+              value: "v3-testing"
+
+            - name: NAMESPACES
+              value: "backend,data,frontend,default"
+
+            # ── TUNING ───────────────────────────────────────────────────────
+            - name: HIGH_PRIORITY_NAMESPACES
+              value: "backend,data,frontend"
+
+            - name: INGRESS_NAMESPACE
+              value: "app-routing-system"
+
+            - name: INGRESS_GAP_SECONDS
+              value: "30"
+
+            - name: FLOOD_THRESHOLD
+              value: "500"
+
+            - name: FLOOD_CONSECUTIVE
+              value: "3"
+
+            - name: SNAPSHOT_INTERVAL
+              value: "60"
+
+            - name: BACKFILL_TARGET_MINUTES
+              value: "30"
+
+            - name: BACKFILL_MAX_LINES
+              value: "20000"
+
+            - name: BACKFILL_MIN_LINES
+              value: "500"
+
+            - name: AUTO_CAPTURE_STOP_MINS
+              value: "10"
+
+            - name: MAX_SESSION_MB
+              value: "500"
+
+            # ── DO NOT CHANGE ────────────────────────────────────────────────
+            - name: ROOT_PATH
+              value: "/aks/monitor"
+            - name: DATA_DIR
+              value: "/data"
+            - name: PATTERNS_FILE
+              value: "/config/patterns.yaml"
+
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: patterns
+              mountPath: /config
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          livenessProbe:
+            httpGet:
+              path: /aks/monitor/
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 30
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: aks-monitor-data
+        - name: patterns
+          configMap:
+            name: aks-monitor-patterns

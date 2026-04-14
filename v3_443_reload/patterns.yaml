@@ -1,0 +1,40 @@
+patterns:
+  - name: Connection Timeout
+    pods: ["*"]
+    grep: "connection timed out|connect timeout|upstream timed out"
+    severity: critical
+
+  - name: Upstream 5xx
+    pods: ["*"]
+    grep: "upstream.*50[0-9]|502 Bad Gateway|503 Service Unavailable"
+    severity: critical
+
+  - name: DB Connection Failed
+    pods: ["*"]
+    grep: "dial tcp.*connection refused|database.*connection.*failed|FATAL.*database"
+    severity: critical
+
+  - name: OOM / Memory
+    pods: ["*"]
+    grep: "OOMKilled|OutOfMemoryError|signal: killed"
+    severity: critical
+
+  - name: Panic / Fatal
+    pods: ["*"]
+    grep: "panic:|PANIC|FATAL|fatal error"
+    severity: critical
+
+  - name: Auth Failures
+    pods: ["*"]
+    grep: "401 Unauthorized|403 Forbidden|authentication failed|invalid token"
+    severity: warning
+
+  - name: Retry / Backoff
+    pods: ["*"]
+    grep: "retry|backoff|back-off|retrying"
+    severity: warning
+
+  - name: Slow Response
+    pods: ["*"]
+    grep: "slow query|execution time exceeded|request.*[5-9][0-9]{3}ms"
+    severity: warning
